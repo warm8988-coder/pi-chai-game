@@ -477,6 +477,29 @@
       #achBanner .achIcon svg { width: 25px; height: 25px; display: block; }
       #achBanner b { display: block; font-size: 15.5px; line-height: 1.25; }
       #achBanner span { display: block; font-size: 12px; font-weight: 600; opacity: .72; }
+      /* floating feedback text (正中 / 连击里程碑), projected from 3D */
+      #floatLayer {
+        position: fixed; inset: 0; z-index: 17;
+        pointer-events: none; overflow: hidden;
+      }
+      .floater {
+        position: absolute; transform: translate(-50%, -50%);
+        font-size: 20px; font-weight: 900; letter-spacing: .04em;
+        color: #fff7ea; white-space: nowrap;
+        text-shadow: 0 2px 0 rgba(90, 54, 14, .85), 0 3px 12px rgba(60, 38, 8, .55);
+        animation: floaterUp .95s ease-out forwards;
+      }
+      .floater.crit { font-size: 27px; color: #ffd76b; }
+      .floater.big { font-size: 31px; color: #ffb340; }
+      @keyframes floaterUp {
+        0% { opacity: 0; transform: translate(-50%, -30%) scale(.6); }
+        16% { opacity: 1; transform: translate(-50%, -62%) scale(1.14); }
+        30% { transform: translate(-50%, -78%) scale(1); }
+        100% { opacity: 0; transform: translate(-50%, -190%) scale(1); }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .floater { animation-duration: .4s; }
+      }
       #fallback {
         position: fixed; inset: 0; display: none; z-index: 20;
         align-items: center; justify-content: center; text-align: center;
@@ -523,7 +546,7 @@
         <span title="中块库存"><i class="blk md"></i>中<b id="invMedium">0</b></span>
         <span title="薄片库存"><i class="blk th"></i>薄<b id="invThin">0</b></span>
       </div>
-      <div class="fragLabel">这一根的碎度</div>
+      <div class="fragLabel" id="fragLabel">这一根的碎度</div>
       <div class="fragTrack"><i id="fragBar"></i></div>
     </div>
 
@@ -627,7 +650,9 @@
       <div><b id="achName">成就解锁</b><span id="achDesc"></span></div>
     </div>
 
-    <div id="hint" class="pill">轻点年轮劈开<span class="dot">·</span>拖动旋转<span class="dot">·</span>下方切换区域</div>
+    <div id="floatLayer" aria-hidden="true"></div>
+
+    <div id="hint" class="pill">轻点年轮劈开<span class="dot">·</span>劈正中更爽<span class="dot">·</span>拖动旋转</div>
     <div id="toast" class="pill"></div>
     <div id="fallback">3D 引擎没加载出来，检查一下网络再刷新试试。</div>
 
@@ -660,42 +685,48 @@
 
       /* ---------- wood species: bark + rings + cut face as a set ---------- */
       var SPECIES = [
-        { name: '橡木', style: 'rough',
+        { name: '橡木', style: 'rough', weight: 3, pitch: 1, chipMul: 1,
+          bonus: {}, trait: '均衡顺手',
           barkBase: '#6b4a2c', barkPalette: ['#4e351c', '#7a5733', '#86643c', '#3c2812', '#93703f', '#5f4126'],
           crack: 'rgba(28,17,7,', highlight: 'rgba(214,178,128,',
           topBase: '#dfba7d', topShades: ['#e6c184', '#d9ad68', '#eccb92', '#cf9f56'],
           ring: 'rgba(128,82,34,', heart: '#b07f42', rim: '#5a3d20',
           cut: ['#eac98f', '#e0b978', '#d3a761'], cutGrain: 'rgba(166,116,58,', cutLight: 'rgba(255,240,205,',
           chips: [0xe9c88f, 0xd9ae6e, 0x7a5733] },
-        { name: '白桦', style: 'birch',
+        { name: '白桦', style: 'birch', weight: 2, pitch: 1.13, chipMul: 1.3,
+          bonus: { thin: 1 }, trait: '轻软好劈，薄片+1',
           barkBase: '#e9e3d4', barkPalette: ['#f2ecdd', '#ddd5c2', '#cfc6b0', '#e2dac8'],
           crack: 'rgba(70,62,50,', highlight: 'rgba(255,252,244,',
           topBase: '#efe3c2', topShades: ['#f4ead0', '#e9d9b4', '#f7efda', '#e2cf9f'],
           ring: 'rgba(168,138,88,', heart: '#c8ab72', rim: '#8a7a5c',
           cut: ['#f6ecd2', '#efdfba', '#e6d2a4'], cutGrain: 'rgba(190,158,102,', cutLight: 'rgba(255,252,240,',
           chips: [0xf2e6c8, 0xe4d2a8, 0xcfc6b0] },
-        { name: '胡桃木', style: 'rough',
+        { name: '胡桃木', style: 'rough', weight: 2, pitch: 0.85, chipMul: 0.85,
+          bonus: { large: 1 }, trait: '硬沉扎实，大块+1',
           barkBase: '#3f2c1c', barkPalette: ['#2c1e12', '#4d3722', '#5a422a', '#21160d', '#64492c'],
           crack: 'rgba(14,9,5,', highlight: 'rgba(170,132,92,',
           topBase: '#8a6844', topShades: ['#966f49', '#7d5c3a', '#a37a50', '#715232'],
           ring: 'rgba(62,40,20,', heart: '#5d4026', rim: '#2e2013',
           cut: ['#a37c52', '#916c44', '#7d5c38'], cutGrain: 'rgba(94,64,34,', cutLight: 'rgba(214,182,138,',
           chips: [0xb08a5c, 0x916c44, 0x4d3722] },
-        { name: '苔绿橡木', style: 'moss',
-          barkBase: '#5d5230', barkPalette: ['#463d22', '#6e6238', '#7a6c40', '#38301a', '#5a6b34', '#4d5c2e'],
+        { name: '苔绿橡木', style: 'moss', weight: 2, pitch: 0.96, chipMul: 1.05,
+          bonus: { medium: 1 }, trait: '带着青苔香，中块+1',
+          barkBase: '#635636', barkPalette: ['#4c4026', '#71643c', '#7d6f45', '#3d331c', '#66703e', '#556239'],
           crack: 'rgba(24,22,10,', highlight: 'rgba(196,190,130,',
           topBase: '#d9b878', topShades: ['#e2c284', '#cfa964', '#e9cd94', '#c39c52'],
           ring: 'rgba(122,84,36,', heart: '#a87c40', rim: '#4c4426',
           cut: ['#e6c68c', '#dbb672', '#cda45c'], cutGrain: 'rgba(158,110,54,', cutLight: 'rgba(250,236,196,',
           chips: [0xe2c284, 0xcfa964, 0x5a6b34] },
-        { name: '红木', style: 'fibrous',
+        { name: '红木', style: 'fibrous', weight: 1.5, pitch: 0.92, chipMul: 1.12,
+          bonus: { medium: 2 }, trait: '纹理漂亮，中块+2',
           barkBase: '#7a3b22', barkPalette: ['#5c2a16', '#8f4a2a', '#9d5634', '#4a2010', '#a8623a', '#6e3420'],
           crack: 'rgba(36,14,6,', highlight: 'rgba(232,164,116,',
           topBase: '#c47a48', topShades: ['#cd8552', '#b96e3e', '#d8925e', '#ac6234'],
           ring: 'rgba(122,58,26,', heart: '#8f4c26', rim: '#542a16',
           cut: ['#d99a68', '#cb8752', '#ba7440'], cutGrain: 'rgba(150,82,40,', cutLight: 'rgba(250,214,178,',
           chips: [0xd99a68, 0xcb8752, 0x7a3b22] },
-        { name: '深色老木', style: 'rough',
+        { name: '深色老木', style: 'rough', weight: 1, pitch: 0.79, chipMul: 0.8,
+          bonus: { large: 2 }, trait: '老木最扎实，大块+2',
           barkBase: '#33241a', barkPalette: ['#241810', '#40301f', '#4a3826', '#1a110a', '#54402a'],
           crack: 'rgba(8,5,3,', highlight: 'rgba(150,118,84,',
           topBase: '#77563a', topShades: ['#82603f', '#6b4c32', '#8d6a46', '#5f422a'],
@@ -802,16 +833,16 @@
         }
         if (sp.style === 'moss') {
           // moss colonies creeping up from the shaded base
-          var mossTones = ['rgba(74,104,44,', 'rgba(92,124,52,', 'rgba(58,86,36,', 'rgba(110,140,64,'];
+          var mossTones = ['rgba(88,106,58,', 'rgba(102,120,66,', 'rgba(74,92,50,', 'rgba(116,130,76,'];
           for (i = 0; i < 120; i++) {
-            ctx.fillStyle = pick(mossTones) + rnd(0.2, 0.55) + ')';
+            ctx.fillStyle = pick(mossTones) + rnd(0.12, 0.34) + ')';
             ctx.beginPath();
             ctx.ellipse(Math.random() * s, s * (0.35 + Math.pow(Math.random(), 0.6) * 0.65),
               rnd(10, 46), rnd(6, 26), Math.random() * 3, 0, Math.PI * 2);
             ctx.fill();
           }
           for (i = 0; i < 900; i++) {
-            ctx.fillStyle = pick(mossTones) + rnd(0.3, 0.7) + ')';
+            ctx.fillStyle = pick(mossTones) + rnd(0.16, 0.42) + ')';
             ctx.fillRect(Math.random() * s, s * (0.3 + Math.random() * 0.7), rnd(1, 3), rnd(1, 4));
           }
         }
@@ -1197,8 +1228,8 @@
 
       // grass tufts
       (function () {
-        var geo = new THREE.ConeGeometry(0.05, 0.24, 5);
-        geo.translate(0, 0.12, 0);
+        var geo = new THREE.ConeGeometry(0.075, 0.15, 5);
+        geo.translate(0, 0.07, 0);
         var mat = new THREE.MeshStandardMaterial({ roughness: 1 });
         var count = 820;
         var inst = new THREE.InstancedMesh(geo, mat, count);
@@ -1212,12 +1243,12 @@
           } while (!clearOfAnchors(Math.cos(ang) * rad, Math.sin(ang) * rad, 1.5) && ++tries < 8);
           e.set(rnd(-0.22, 0.22), Math.random() * Math.PI, rnd(-0.22, 0.22));
           q.setFromEuler(e);
-          var s = rnd(0.55, 1.25);
-          sc.set(s, s * rnd(0.8, 1.5), s);
+          var s = rnd(0.5, 1.0);
+          sc.set(s, s * rnd(0.65, 1.1), s);
           v.set(Math.cos(ang) * rad, 0, Math.sin(ang) * rad);
           m.compose(v, q, sc);
           inst.setMatrixAt(i, m);
-          col.setHSL(0.29 + rnd(-0.03, 0.03), rnd(0.52, 0.68), rnd(0.13, 0.23));
+          col.setHSL(0.29 + rnd(-0.03, 0.03), rnd(0.44, 0.58), rnd(0.10, 0.17));
           inst.setColorAt(i, col);
           envRefs.tuftBase = envRefs.tuftBase || [];
           envRefs.tuftBase.push(col.clone());
@@ -1260,14 +1291,14 @@
           do {
             a2 = Math.random() * Math.PI * 2; r2 = rnd(2.6, 18);
           } while (!clearOfAnchors(Math.cos(a2) * r2, Math.sin(a2) * r2, 1.6) && ++tries2 < 8);
-          var sr = rnd(0.09, 0.26);
+          var sr = rnd(0.07, 0.18);
           se.set(Math.random() * 3, Math.random() * 3, Math.random() * 3);
           sq.setFromEuler(se);
           sv.set(Math.cos(a2) * r2, 0.03, Math.sin(a2) * r2);
           ss.set(sr, sr * 0.55, sr);
           sm.compose(sv, sq, ss);
           stones.setMatrixAt(j, sm);
-          scol.setHSL(0.1, rnd(0.03, 0.1), rnd(0.42, 0.6));
+          scol.setHSL(0.1, rnd(0.04, 0.1), rnd(0.33, 0.47));
           stones.setColorAt(j, scol);
         }
         stones.instanceMatrix.needsUpdate = true;
@@ -1411,8 +1442,27 @@
             return new THREE.MeshStandardMaterial({ map: cutTex, bumpMap: cutTex, bumpScale: 0.014, color: tint, roughness: 0.86 });
           })
         };
+        // golden variant: same grain, gilded - the rare lucky log
+        sp.goldenMats = {
+          bark: new THREE.MeshStandardMaterial({
+            map: barkTex, bumpMap: barkTex, color: 0xe8b84b,
+            emissive: 0x4a3206, emissiveIntensity: 0.55,
+            bumpScale: sp.mats.bark.bumpScale, roughness: 0.62
+          }),
+          top: new THREE.MeshStandardMaterial({
+            map: topTex, bumpMap: topTex, bumpScale: 0.012, color: 0xffd76b,
+            emissive: 0x6a4a08, emissiveIntensity: 0.6, roughness: 0.55
+          }),
+          cuts: [0xffe9a8, 0xffdf8a, 0xfff3c4].map(function (tint) {
+            return new THREE.MeshStandardMaterial({
+              map: cutTex, bumpMap: cutTex, bumpScale: 0.014, color: tint,
+              emissive: 0x5a3e06, emissiveIntensity: 0.5, roughness: 0.6
+            });
+          })
+        };
       }
       var currentSpecies = SPECIES[0];
+      var currentGolden = false;   // this log is the rare golden one
 
       var logR = 1, logH = 1.6, topScale = 0.97;
       var pieces = [];
@@ -1495,8 +1545,9 @@
       }
 
       function createPiece(pts, edges, offset, quat, anim) {
+        var mats = currentGolden ? currentSpecies.goldenMats : currentSpecies.mats;
         var mesh = new THREE.Mesh(buildGeometry(pts, edges),
-          [currentSpecies.mats.bark, pick(currentSpecies.mats.cuts), currentSpecies.mats.top]);
+          [mats.bark, pick(mats.cuts), mats.top]);
         mesh.castShadow = true;
         mesh.receiveShadow = true;
         var piece = {
@@ -1887,9 +1938,10 @@
       }
       // Axe cutting air: short and forceful, swelling late so the peak
       // lands exactly on impact, then cut dead by the bite.
-      function axeWhooshSound(pieceWidth) {
+      function axeWhooshSound(pieceWidth, durMs) {
         if (!audioCtx || muted) return;
-        var t = audioCtx.currentTime + 0.045; // downswing is ~185ms
+        var swing = Math.max(0.1, (durMs || 185) / 1000);
+        var t = audioCtx.currentTime + swing * 0.2;
         var size = Math.max(0.3, Math.min(1, (pieceWidth || 1.2) / 1.9));
         var vol = 0.24 + size * 0.18;
         [[420, 3100, 1.15, vol], [1100, 5200, 2.0, vol * 0.5]].forEach(function (layer) {
@@ -1900,14 +1952,14 @@
           var filter = audioCtx.createBiquadFilter();
           filter.type = 'bandpass'; filter.Q.value = layer[2];
           filter.frequency.setValueAtTime(layer[0], t);
-          filter.frequency.exponentialRampToValueAtTime(layer[1], t + 0.125);
+          filter.frequency.exponentialRampToValueAtTime(layer[1], t + swing * 0.68);
           var g = audioCtx.createGain();
           g.gain.setValueAtTime(0.0001, t);
-          g.gain.exponentialRampToValueAtTime(layer[3], t + 0.12);
-          g.gain.exponentialRampToValueAtTime(0.001, t + 0.145);
+          g.gain.exponentialRampToValueAtTime(layer[3], t + swing * 0.66);
+          g.gain.exponentialRampToValueAtTime(0.001, t + swing * 0.8);
           src.connect(filter); filter.connect(g); g.connect(masterGain);
           src.start(t, Math.random() * 0.2);
-          src.stop(t + 0.16);
+          src.stop(t + swing * 0.85);
         });
       }
       // Warm wooden-marimba reward once the last collected piece lands;
@@ -1988,6 +2040,47 @@
           marimbaNote(f, t + 0.05 + i * 0.1, 0.12, 0.55);
         });
         noiseBurst(t + 0.02, 0.2, 'bandpass', 3200, 1400, 0.12, 1.2, 0, true);
+      }
+      // dead-centre crit: a bright marimba ping over a deeper thud
+      function critSound() {
+        if (!audioCtx || muted) return;
+        var t = audioCtx.currentTime;
+        marimbaNote(1318.5, t, 0.14, 0.5);
+        marimbaNote(1760, t + 0.045, 0.09, 0.45);
+        thud(t, 0.5, 0, 40);
+        noiseBurst(t, 0.16, 'highpass', 6000, 3800, 0.06, 0.7, 0, true);
+      }
+      // golden log finished: a little shower of chimes
+      function goldenSound() {
+        if (!audioCtx || muted) return;
+        var t = audioCtx.currentTime;
+        [1046.5, 1318.5, 1568, 2093, 2637].forEach(function (f, i) {
+          marimbaNote(f, t + i * 0.09, 0.11 - i * 0.012, 0.7);
+        });
+        noiseBurst(t, 0.5, 'highpass', 7000, 4500, 0.045, 0.7, 0, true);
+      }
+      // a soft village cluck, two quick descending blips
+      function cluckSound(pan) {
+        if (!audioCtx || muted) return;
+        var t = audioCtx.currentTime + 0.02;
+        var out = masterGain;
+        if (pan && audioCtx.createStereoPanner) {
+          out = audioCtx.createStereoPanner(); out.pan.value = pan;
+          out.connect(masterGain);
+        }
+        [0, 0.13].forEach(function (off, i) {
+          var osc = audioCtx.createOscillator();
+          osc.type = 'triangle';
+          var f = rnd(820, 980) - i * 120;
+          osc.frequency.setValueAtTime(f, t + off);
+          osc.frequency.exponentialRampToValueAtTime(f * 0.62, t + off + 0.07);
+          var g = audioCtx.createGain();
+          g.gain.setValueAtTime(0.0001, t + off);
+          g.gain.exponentialRampToValueAtTime(0.035, t + off + 0.018);
+          g.gain.exponentialRampToValueAtTime(0.0001, t + off + 0.085);
+          osc.connect(g); g.connect(out);
+          osc.start(t + off); osc.stop(t + off + 0.1);
+        });
       }
       // one dry pop from a nearby campfire
       function firePopSound(gain, pan) {
@@ -2500,6 +2593,27 @@
         toastTimer = setTimeout(function () { toastEl.classList.remove('show'); }, ms || 2600);
       }
 
+      /* Floating feedback text pinned to a 3D point: crits and combo
+         milestones pop right where the axe landed. */
+      var floatLayerEl = document.getElementById('floatLayer');
+      var floatVec = new THREE.Vector3();
+      function spawnFloater(x, y, z, text, cls) {
+        if (floatLayerEl.children.length >= 8) {
+          floatLayerEl.removeChild(floatLayerEl.firstChild);
+        }
+        floatVec.set(x, y, z).project(camera);
+        if (floatVec.z > 1) return;
+        var el = document.createElement('div');
+        el.className = 'floater' + (cls ? ' ' + cls : '');
+        el.textContent = text;
+        el.style.left = ((floatVec.x * 0.5 + 0.5) * window.innerWidth) + 'px';
+        el.style.top = ((-floatVec.y * 0.5 + 0.5) * window.innerHeight) + 'px';
+        floatLayerEl.appendChild(el);
+        setTimeout(function () {
+          if (el.parentNode) el.parentNode.removeChild(el);
+        }, 1000);
+      }
+
       /* ---------- lying-flat orientation (long axis horizontal) ---------- */
       // Roll the piece around its long axis until its flattest face is down,
       // then point the long axis along dirAngle (atan2 of the direction).
@@ -2871,8 +2985,11 @@
          fields so existing saves keep everything they had ---------- */
       var comboCount = 0, comboLastAt = 0, bestCombo = 0;
       var COMBO_WINDOW_MS = 2400;
-      var challenge = { active: false, endsAt: 0, chops: 0, logs: 0, score: 0, lastTickSec: 99 };
+      var challenge = { active: false, endsAt: 0, chops: 0, logs: 0, score: 0, lastTickSec: 99, dur: 60 };
       var bestChallenge = { score: 0, chops: 0, logs: 0 };
+      var bestChallenge30 = { score: 0, chops: 0, logs: 0 };
+      var critCount = 0;      // dead-centre chops, all time
+      var goldenLogs = 0;     // golden logs finished, all time
       var achievementsEarned = {};   // id -> true
       var axeSkinId = 'wood';
       var axeUnlocked = { wood: true };
@@ -2890,7 +3007,8 @@
             inv: inventory, built: builtList, logs: completedLogs,
             landTier: landTier,
             bestCombo: bestCombo, totalChops: totalChops,
-            bestChallenge: bestChallenge,
+            bestChallenge: bestChallenge, bestChallenge30: bestChallenge30,
+            crits: critCount, golden: goldenLogs,
             achievements: Object.keys(achievementsEarned),
             axeSkin: axeSkinId, axeUnlocked: Object.keys(axeUnlocked),
             dayMode: dayMode, season: seasonId,
@@ -2948,6 +3066,16 @@
                 if (isFinite(v) && v > 0) bestChallenge[k] = Math.min(v, 99999);
               });
             }
+            if (data.bestChallenge30) {
+              ['score', 'chops', 'logs'].forEach(function (k) {
+                var v = Math.floor(Number(data.bestChallenge30[k]));
+                if (isFinite(v) && v > 0) bestChallenge30[k] = Math.min(v, 99999);
+              });
+            }
+            var cc = Math.floor(Number(data.crits));
+            if (isFinite(cc) && cc > 0) critCount = Math.min(cc, 999999);
+            var gl = Math.floor(Number(data.golden));
+            if (isFinite(gl) && gl > 0) goldenLogs = Math.min(gl, 99999);
             if (Array.isArray(data.achievements)) {
               data.achievements.forEach(function (id) {
                 if (typeof id === 'string') achievementsEarned[id] = true;
@@ -3497,6 +3625,74 @@
               a.push({ geo: 'box', parent: 'spinner', pos: [dx * 0.68 - dy * 0.13, dy * 0.68 + dx * 0.13, 0.01],
                 size: [0.30, 0.52, 0.03], mat: 'wood2', rot: [0, 0, ang] });
             }
+            return a;
+          }
+        },
+        {
+          id: 'appletree', name: '苹果树', desc: '红果子挂满枝头，村子有了甜味',
+          cost: { large: 1, medium: 3, thin: 2 },
+          icon: '<path d="M12 21v-6M12 15c-3 0-6-2.2-6-5.5C6 6 8.7 4 12 4s6 2 6 5.5C18 12.8 15 15 12 15z"/><circle cx="9.5" cy="9" r="1" fill="currentColor"/><circle cx="14.5" cy="11" r="1" fill="currentColor"/><circle cx="12" cy="7" r="1" fill="currentColor"/>',
+          parts: function () {
+            var a = [], i, ang;
+            for (i = 0; i < 7; i++) {
+              ang = (i / 7) * Math.PI * 2 + 0.3;
+              SP(a, Math.cos(ang) * 0.52, 0.07, Math.sin(ang) * 0.52, 0.24, 0.15, 0.2, 'stone');
+            }
+            CY(a, 0, 0.55, 0, 0.13, 0.2, 1.1, 'dark', 0, 0, 0, 9);
+            CY(a, -0.34, 1.18, 0.1, 0.06, 0.09, 0.72, 'dark', 0.25, 0, 0.62, 7);
+            CY(a, 0.36, 1.22, -0.08, 0.06, 0.09, 0.76, 'dark', -0.2, 0, -0.58, 7);
+            CY(a, 0.05, 1.3, 0.34, 0.05, 0.08, 0.66, 'dark', 0.6, 0, -0.12, 7);
+            SP(a, 0, 1.78, 0, 1.55, 1.3, 1.55, 'leaf');
+            SP(a, -0.62, 1.5, 0.28, 1.0, 0.85, 1.0, 'leaf');
+            SP(a, 0.64, 1.56, -0.22, 1.05, 0.9, 1.05, 'leaf');
+            SP(a, 0.12, 2.18, 0.3, 0.95, 0.8, 0.95, 'leaf');
+            var apples = [
+              [-0.55, 1.62, 0.62], [0.5, 1.78, 0.55], [0.05, 1.42, 0.78],
+              [-0.78, 1.85, -0.1], [0.82, 1.6, 0.15], [-0.25, 2.2, 0.45],
+              [0.42, 2.28, -0.2], [-0.45, 1.35, -0.55], [0.6, 1.3, -0.5],
+              [0.0, 2.45, 0.05], [-0.9, 1.45, 0.35], [0.28, 1.95, 0.72]
+            ];
+            apples.forEach(function (p) {
+              SP(a, p[0], p[1], p[2], 0.15, 0.15, 0.15, 'red');
+            });
+            B(a, 0.62, 0.16, 0.58, 0.42, 0.3, 0.42, 'wood3');
+            SP(a, 0.52, 0.36, 0.5, 0.14, 0.14, 0.14, 'red');
+            SP(a, 0.72, 0.36, 0.66, 0.14, 0.14, 0.14, 'red');
+            SP(a, 0.62, 0.44, 0.58, 0.14, 0.14, 0.14, 'red');
+            return a;
+          }
+        },
+        {
+          id: 'coop', name: '鸡舍', desc: '小鸡的家，建成后鸡群在村里溜达',
+          cost: { large: 2, medium: 4, thin: 3 },
+          icon: '<path d="M4 12 12 5l8 7M6.5 10.5V19h11v-8.5"/><path d="M10 19v-4.5h4V19M15.5 5.5c.8-1.4 2.8-1.2 3 .3"/>',
+          parts: function () {
+            var a = [];
+            [[-0.55, -0.42], [0.55, -0.42], [-0.55, 0.42], [0.55, 0.42]].forEach(function (p) {
+              B(a, p[0], 0.28, p[1], 0.1, 0.56, 0.1, 'dark');
+            });
+            B(a, 0, 0.6, 0, 1.34, 0.09, 1.06, 'wood3');
+            B(a, -0.6, 0.98, 0, 0.08, 0.68, 0.98, 'wood');
+            B(a, 0.6, 0.98, 0, 0.08, 0.68, 0.98, 'wood');
+            B(a, 0, 0.98, -0.47, 1.24, 0.68, 0.08, 'wood2');
+            B(a, -0.42, 0.98, 0.47, 0.4, 0.68, 0.08, 'wood2');
+            B(a, 0.44, 0.98, 0.47, 0.36, 0.68, 0.08, 'wood2');
+            B(a, 0.02, 1.2, 0.47, 0.48, 0.24, 0.08, 'wood2');
+            B(a, 0.02, 0.86, 0.44, 0.42, 0.44, 0.04, 'dark');
+            B(a, -0.42, 1.05, 0.52, 0.3, 0.3, 0.04, 'glow');
+            B(a, -0.42, 1.05, 0.54, 0.34, 0.04, 0.03, 'dark');
+            B(a, -0.42, 1.05, 0.54, 0.04, 0.34, 0.03, 'dark');
+            B(a, -0.38, 1.5, 0, 0.92, 0.07, 1.3, 'roof', 0, 0, 0.6);
+            B(a, 0.38, 1.5, 0, 0.92, 0.07, 1.3, 'roof', 0, 0, -0.6);
+            CY(a, 0, 1.72, 0, 0.055, 0.055, 1.32, 'dark', Math.PI / 2, 0, 0);
+            B(a, 0.02, 0.32, 0.86, 0.4, 0.05, 0.85, 'wood3', 0.62, 0, 0);
+            [-0.13, 0.02, 0.17].forEach(function (x) {
+              B(a, x, 0.35, 0.88, 0.05, 0.04, 0.8, 'dark', 0.62, 0, 0);
+            });
+            CY(a, -0.85, 0.3, 0.55, 0.3, 0.24, 0.16, 'terra', 0, 0, 0, 12);
+            SP(a, -0.92, 0.42, 0.5, 0.13, 0.16, 0.13, 'cloth');
+            SP(a, -0.76, 0.42, 0.62, 0.13, 0.16, 0.13, 'cloth');
+            CY(a, 0.88, 0.09, 0.5, 0.26, 0.2, 0.18, 'blue', 0, 0, 0, 12);
             return a;
           }
         },
@@ -4655,11 +4851,26 @@
           darkSteel: 0x39424d, ghost: 0xbcd9ff, metal: 0.88, rough: 0.3,
           steelEmissive: 0x0a1018, edgeEmissive: 0x101c2c },
         { id: 'gold', name: '金辉斧', desc: '连击30的证明', cost: null, ach: 'combo30',
+          achText: '达成 30 连击解锁',
           fx: 1.55, pitch: 1.06,
           swatch: 'linear-gradient(180deg,#ffd76b,#d99a1e)',
           handle: 0xf2ddae, steel: 0xf2c14e, edge: 0xfff0b0, leather: 0x6a3410,
           darkSteel: 0xa8781e, ghost: 0xffd76b, metal: 0.9, rough: 0.26,
-          steelEmissive: 0x2a1a04, edgeEmissive: 0x3a2406 }
+          steelEmissive: 0x2a1a04, edgeEmissive: 0x3a2406 },
+        { id: 'jade', name: '翡翠斧', desc: '村庄繁荣的回礼', cost: null, ach: 'built10',
+          achText: '建成 10 件建筑解锁',
+          fx: 1.4, pitch: 1.02,
+          swatch: 'linear-gradient(180deg,#5ec98a,#2e7d52)',
+          handle: 0xd8c8a8, steel: 0x3fae72, edge: 0xbdf0d2, leather: 0x24402e,
+          darkSteel: 0x2e6b4a, ghost: 0x9fe8bc, metal: 0.55, rough: 0.3,
+          steelEmissive: 0x06240f, edgeEmissive: 0x0a3018 },
+        { id: 'sakura', name: '樱粉斧', desc: '一分钟传说的奖杯', cost: null, ach: 'chal60',
+          achText: '挑战得分 60 解锁',
+          fx: 1.45, pitch: 1.1,
+          swatch: 'linear-gradient(180deg,#ffb7d5,#e56b8c)',
+          handle: 0xf6e3d3, steel: 0xf09bb8, edge: 0xffe3ee, leather: 0x7a3a4a,
+          darkSteel: 0xb85a78, ghost: 0xffc7dd, metal: 0.6, rough: 0.32,
+          steelEmissive: 0x2c0a16, edgeEmissive: 0x3a0f1e }
       ];
       function currentAxeSkin() {
         for (var i = 0; i < AXE_SKINS.length; i++) {
@@ -4707,19 +4918,26 @@
           comboHudEl.classList.remove('show');
         }
       }
-      function onChopLanded() {
+      function onChopLanded(crit) {
         var now = performance.now();
         totalChops++;
         if (now - comboLastAt > COMBO_WINDOW_MS) comboCount = 0;
-        comboCount++;
+        var before = comboCount;
+        comboCount += crit ? 2 : 1;   // dead-centre counts double
         comboLastAt = now;
         if (comboCount > bestCombo) bestCombo = comboCount;
-        if (comboCount > 0 && comboCount % 5 === 0) {
-          comboNoteSound(comboCount / 5 - 1);
+        if (Math.floor(comboCount / 5) > Math.floor(before / 5)) {
+          comboNoteSound(Math.floor(comboCount / 5) - 1);
         }
+        [10, 20, 30, 50, 80].forEach(function (mark) {
+          if (before < mark && comboCount >= mark) {
+            spawnFloater(0, STUMP_TOP + logH + 0.55, 0,
+              mark + ' 连击！', 'big');
+          }
+        });
         if (challenge.active) {
           challenge.chops++;
-          challenge.score += comboMultiplier();
+          challenge.score += comboMultiplier() + (crit ? 2 : 0);
           refreshChallengeHud();
         }
         refreshComboHud(true);
@@ -4735,7 +4953,7 @@
         chalScoreEl.textContent = '得分 ' + challenge.score;
         chalChopsEl.textContent = '劈砍 ' + challenge.chops;
       }
-      function startChallenge() {
+      function startChallenge(seconds) {
         ensureAudio();
         closeUpPanel();
         buildPanel.classList.remove('open');
@@ -4743,10 +4961,11 @@
         deselectItem();
         comboCount = 0; comboLastAt = 0; refreshComboHud(false);
         challenge.active = true;
+        challenge.dur = seconds === 30 ? 30 : 60;
         challenge.chops = 0; challenge.logs = 0; challenge.score = 0;
-        challenge.endsAt = performance.now() + 60000;
+        challenge.endsAt = performance.now() + challenge.dur * 1000;
         challenge.lastTickSec = 99;
-        chalTimeEl.textContent = '60';
+        chalTimeEl.textContent = challenge.dur;
         chalTimeEl.classList.remove('urgent');
         refreshChallengeHud();
         chalHudEl.classList.add('show');
@@ -4755,7 +4974,7 @@
         if (currentZone !== 'chop') goZone('chop', { quiet: true });
         challengeTickSound(true);
         if (document.activeElement) document.activeElement.blur();
-        showToast('60 秒挑战开始，劈！连击倍率算进得分', 2600);
+        showToast(challenge.dur + ' 秒挑战开始，劈！连击倍率和正中都算进得分', 2600);
       }
       function endChallenge(completed) {
         if (!challenge.active) return;
@@ -4766,17 +4985,21 @@
           showToast('挑战放弃啦，成绩不记', 2000);
           return;
         }
-        var isRecord = challenge.score > bestChallenge.score;
+        var bucket = challenge.dur === 30 ? 'bestChallenge30' : 'bestChallenge';
+        var best = challenge.dur === 30 ? bestChallenge30 : bestChallenge;
+        var isRecord = challenge.score > best.score;
         if (isRecord) {
-          bestChallenge = { score: challenge.score,
+          var rec = { score: challenge.score,
             chops: challenge.chops, logs: challenge.logs };
+          if (bucket === 'bestChallenge30') bestChallenge30 = rec;
+          else bestChallenge = rec;
         }
         saveProgress();
         challengeEndSound(isRecord || challenge.score >= 30);
         checkAchievements();
         openUpPanel('challenge', {
           score: challenge.score, chops: challenge.chops,
-          logs: challenge.logs, isRecord: isRecord
+          logs: challenge.logs, isRecord: isRecord, dur: challenge.dur
         });
       }
       document.getElementById('chalQuit').addEventListener('click', function () {
@@ -4808,16 +5031,22 @@
         { id: 'chal60', name: '一分钟传说', desc: '挑战得分 60', metric: 'chal', target: 60, icon: 'chal' },
         { id: 'inv200', name: '库存大户', desc: '库存达到 200 块', metric: 'inv', target: 200, icon: 'inv' },
         { id: 'land3', name: '开疆拓土', desc: '用地升到大村庄', metric: 'land', target: 3, icon: 'land' },
-        { id: 'chops500', name: '千锤百炼', desc: '累计劈砍 500 下', metric: 'chops', target: 500, icon: 'combo' }
+        { id: 'chops500', name: '千锤百炼', desc: '累计劈砍 500 下', metric: 'chops', target: 500, icon: 'combo' },
+        { id: 'crit25', name: '刀刀正中', desc: '正中劈开 25 次', metric: 'crit', target: 25, icon: 'combo' },
+        { id: 'crit100', name: '人斧合一·准', desc: '正中劈开 100 次', metric: 'crit', target: 100, icon: 'combo' },
+        { id: 'golden1', name: '金光一闪', desc: '劈碎 1 根金色圆木', metric: 'golden', target: 1, icon: 'logs' },
+        { id: 'golden5', name: '黄金矿工', desc: '劈碎 5 根金色圆木', metric: 'golden', target: 5, icon: 'logs' }
       ];
       function metricValue(metric) {
         if (metric === 'logs') return completedLogs;
         if (metric === 'built') return builtItems.length;
         if (metric === 'combo') return Math.max(bestCombo, comboCount);
-        if (metric === 'chal') return bestChallenge.score;
+        if (metric === 'chal') return Math.max(bestChallenge.score, bestChallenge30.score);
         if (metric === 'inv') return inventoryTotal();
         if (metric === 'land') return landTier;
         if (metric === 'chops') return totalChops;
+        if (metric === 'crit') return critCount;
+        if (metric === 'golden') return goldenLogs;
         return 0;
       }
       var achQueue = [], achShowing = false;
@@ -4846,11 +5075,13 @@
             if (!silent) achQueue.push(ach);
           }
         });
-        if (achievementsEarned.combo30 && !axeUnlocked.gold) {
-          axeUnlocked.gold = true;
-          changed = true;
-          if (!silent) showToast('金辉斧解锁啦，去斧头面板装备', 3400);
-        }
+        AXE_SKINS.forEach(function (skin) {
+          if (skin.ach && achievementsEarned[skin.ach] && !axeUnlocked[skin.id]) {
+            axeUnlocked[skin.id] = true;
+            changed = true;
+            if (!silent) showToast(skin.name + '解锁啦，去斧头面板装备', 3400);
+          }
+        });
         if (changed) saveProgress();
         if (!silent && achQueue.length && !achShowing) showNextAchievement();
       }
@@ -4892,27 +5123,36 @@
       document.getElementById('upCloseBtn').addEventListener('click', closeUpPanel);
 
       function renderChallengePanel(result) {
-        upTitleEl.textContent = '60 秒挑战';
-        upSubEl.textContent = '连击倍率算进得分，劈完一根自动换新';
+        upTitleEl.textContent = '限时挑战';
+        upSubEl.textContent = '连击倍率和正中都算进得分，劈完一根自动换新';
         var html = '';
         if (result) {
           html += '<div class="upSection">' +
-            (result.isRecord ? '新纪录！本局成绩' : '本局成绩') + '</div>' +
+            (result.isRecord ? '新纪录！' : '') + result.dur + ' 秒本局成绩</div>' +
             '<div class="statRow">' +
             '<div class="stat"><b>' + result.score + '</b><span>得分</span></div>' +
             '<div class="stat"><b>' + result.chops + '</b><span>劈砍</span></div>' +
             '<div class="stat"><b>' + result.logs + '</b><span>劈碎根数</span></div></div>';
         }
-        html += '<div class="upSection">最佳纪录</div><div class="statRow">' +
+        html += '<div class="upSection">60 秒最佳</div><div class="statRow">' +
           '<div class="stat"><b>' + bestChallenge.score + '</b><span>得分</span></div>' +
           '<div class="stat"><b>' + bestChallenge.chops + '</b><span>劈砍</span></div>' +
           '<div class="stat"><b>' + bestChallenge.logs + '</b><span>劈碎根数</span></div></div>' +
+          '<div class="upSection">30 秒闪电最佳</div><div class="statRow">' +
+          '<div class="stat"><b>' + bestChallenge30.score + '</b><span>得分</span></div>' +
+          '<div class="stat"><b>' + bestChallenge30.chops + '</b><span>劈砍</span></div>' +
+          '<div class="stat"><b>' + bestChallenge30.logs + '</b><span>劈碎根数</span></div></div>' +
           '<div style="height:10px"></div>' +
-          '<button class="bigBtn" id="chalStartBtn">' +
-          (result ? '再来一局' : '开始挑战') + '</button>';
+          '<button class="bigBtn" id="chalStartBtn">开始 60 秒挑战</button>' +
+          '<div style="height:8px"></div>' +
+          '<button class="bigBtn" id="chalStart30Btn" ' +
+          'style="background:linear-gradient(180deg,#e08a3d,#b8641e)">' +
+          '30 秒闪电战</button>';
         upBodyEl.innerHTML = html;
         document.getElementById('chalStartBtn')
-          .addEventListener('click', startChallenge);
+          .addEventListener('click', function () { startChallenge(60); });
+        document.getElementById('chalStart30Btn')
+          .addEventListener('click', function () { startChallenge(30); });
       }
       function renderAchievePanel() {
         var done = ACHIEVEMENTS.filter(function (a) {
@@ -4969,7 +5209,7 @@
           else if (skin.cost) {
             foot = '<div class="bpCosts">' + costChips(skin.cost) + '</div>' +
               '<div class="upSub">' + (afford ? '点一下解锁' : '材料还不够') + '</div>';
-          } else foot = '<div class="upSub">达成 30 连击解锁</div>';
+          } else foot = '<div class="upSub">' + (skin.achText || '成就解锁') + '</div>';
           card.innerHTML =
             '<div class="upSwatch" style="background:' + skin.swatch + '">' +
             AXE_ICON + '</div>' +
@@ -5004,7 +5244,7 @@
               showToast(skin.name + '解锁并装备好啦', 2600);
               return;
             }
-            showToast('达成 30 连击就能解锁金辉斧，现在最佳 ' + bestCombo + ' 连击', 2800);
+            showToast((skin.achText || '成就解锁') + '，就能用上' + skin.name + '啦', 2800);
           });
           grid.appendChild(card);
         });
@@ -5335,6 +5575,7 @@
         }
       })();
       var lightRefreshAt = 0, smokeSpawnAt = 0, nextCricketAt = 0;
+      var goldenSparkleAt = 0;
       function refreshLightPool(now) {
         if (now < lightRefreshAt) return;
         lightRefreshAt = now + 600;
@@ -5433,6 +5674,134 @@
         }
       })();
 
+      /* ---------- village chickens: wander, peck, go home at night ----------
+         Two strays always scratch around the village; build a coop
+         and the flock grows to five. They live in build-local
+         coords so land expansion just widens their range. */
+      var chickens = [];
+      (function () {
+        var bodyCols = [0xf6f0e2, 0xe8d9b8, 0xb87a4a, 0xf6f0e2, 0x8a6a52];
+        for (var i = 0; i < 5; i++) {
+          var g = new THREE.Group();
+          var bodyMat = new THREE.MeshStandardMaterial({
+            color: bodyCols[i], roughness: 0.95 });
+          var body = new THREE.Mesh(new THREE.SphereGeometry(0.16, 12, 10), bodyMat);
+          body.scale.set(0.92, 0.88, 1.18);
+          body.position.y = 0.24;
+          body.castShadow = true;
+          g.add(body);
+          var tail = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.24, 8), bodyMat);
+          tail.position.set(0, 0.36, -0.17);
+          tail.rotation.x = -0.85;
+          tail.castShadow = true;
+          g.add(tail);
+          var headPivot = new THREE.Group();
+          headPivot.position.set(0, 0.36, 0.13);
+          var head = new THREE.Mesh(new THREE.SphereGeometry(0.095, 11, 9), bodyMat);
+          head.position.set(0, 0.07, 0.03);
+          head.castShadow = true;
+          headPivot.add(head);
+          var combMat = new THREE.MeshStandardMaterial({ color: 0xd84a38, roughness: 0.7 });
+          for (var c = 0; c < 3; c++) {
+            var comb = new THREE.Mesh(new THREE.SphereGeometry(0.032, 7, 6), combMat);
+            comb.position.set(0, 0.155, 0.055 - c * 0.045);
+            headPivot.add(comb);
+          }
+          var beak = new THREE.Mesh(new THREE.ConeGeometry(0.032, 0.09, 7),
+            new THREE.MeshStandardMaterial({ color: 0xe89a2e, roughness: 0.7 }));
+          beak.position.set(0, 0.055, 0.14);
+          beak.rotation.x = Math.PI / 2;
+          headPivot.add(beak);
+          var eyeMat = new THREE.MeshBasicMaterial({ color: 0x2c2018 });
+          [-0.07, 0.07].forEach(function (ex) {
+            var eye = new THREE.Mesh(new THREE.SphereGeometry(0.016, 6, 5), eyeMat);
+            eye.position.set(ex, 0.1, 0.085);
+            headPivot.add(eye);
+          });
+          g.add(headPivot);
+          var legMat = new THREE.MeshStandardMaterial({ color: 0xd88a3a, roughness: 0.9 });
+          var legs = [];
+          [-0.06, 0.06].forEach(function (lx) {
+            var leg = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.16, 5), legMat);
+            leg.position.set(lx, 0.08, 0.01);
+            g.add(leg);
+            legs.push(leg);
+          });
+          scene.add(g);
+          chickens.push({
+            g: g, head: headPivot, legs: legs,
+            x: rnd(-4.5, -0.5), z: rnd(-3, 0),
+            tx: 0, tz: 0, heading: rnd(0, 6.28),
+            state: 'peck', timer: rnd(0.5, 2.5), phase: rnd(0, 6.28)
+          });
+          var ch = chickens[i];
+          ch.tx = ch.x; ch.tz = ch.z;
+        }
+      })();
+      function updateChickens(now, dt) {
+        var hasCoop = builtItems.some(function (it) { return it.id === 'coop'; });
+        var flock = hasCoop ? 5 : 2;
+        var awake = nightFactor < 0.68;
+        var rect = landRect();
+        chickens.forEach(function (ch, i) {
+          var show = awake && i < flock;
+          ch.g.visible = show;
+          if (!show || reducedMotion) {
+            if (show) {
+              var w0 = buildWorld(ch.x, ch.z);
+              ch.g.position.set(w0.x, 0.02, w0.z);
+            }
+            return;
+          }
+          ch.timer -= dt;
+          var bob = 0;
+          if (ch.state === 'walk') {
+            var dx = ch.tx - ch.x, dz = ch.tz - ch.z;
+            var dist = Math.hypot(dx, dz);
+            if (dist < 0.12 || ch.timer <= 0) {
+              ch.state = 'peck';
+              ch.timer = rnd(1.2, 3.4);
+            } else {
+              var want = Math.atan2(dx, dz);
+              var turn = ((want - ch.heading) % (Math.PI * 2) + Math.PI * 3) %
+                (Math.PI * 2) - Math.PI;
+              ch.heading += Math.max(-dt * 3.2, Math.min(dt * 3.2, turn));
+              var sp = 0.42 * dt;
+              ch.x += Math.sin(ch.heading) * sp;
+              ch.z += Math.cos(ch.heading) * sp;
+              bob = Math.abs(Math.sin(now * 0.014 + ch.phase)) * 0.035;
+              ch.legs[0].rotation.x = Math.sin(now * 0.014 + ch.phase) * 0.7;
+              ch.legs[1].rotation.x = -Math.sin(now * 0.014 + ch.phase) * 0.7;
+              ch.head.rotation.x = Math.sin(now * 0.014 + ch.phase) * 0.14;
+            }
+          } else {
+            // peck at the ground in little bursts, head bobbing down
+            var peckCycle = (now * 0.001 + ch.phase) % 1.1;
+            ch.head.rotation.x = peckCycle < 0.32
+              ? Math.sin(peckCycle / 0.32 * Math.PI) * 0.95 : 0.06;
+            ch.legs[0].rotation.x = 0;
+            ch.legs[1].rotation.x = 0;
+            if (ch.timer <= 0) {
+              ch.state = 'walk';
+              ch.timer = rnd(4, 9);
+              ch.tx = rnd(rect.minX + 0.7, rect.maxX - 0.7);
+              ch.tz = rnd(rect.minZ + 0.7, rect.maxZ - 0.7);
+            }
+          }
+          ch.x = Math.max(rect.minX + 0.4, Math.min(rect.maxX - 0.4, ch.x));
+          ch.z = Math.max(rect.minZ + 0.4, Math.min(rect.maxZ - 0.4, ch.z));
+          var w = buildWorld(ch.x, ch.z);
+          ch.g.position.set(w.x, 0.02 + bob, w.z);
+          // local heading -> world: build yard is rotated by PILE_ROT_Y
+          ch.g.rotation.y = ch.heading + PILE_ROT_Y;
+        });
+        // occasional soft cluck while the player is in the village
+        if (awake && audioCtx && !muted && currentZone === 'village' &&
+            Math.random() < dt * 0.07) {
+          cluckSound(rnd(-0.5, 0.5));
+        }
+      }
+
       /* ---------- adaptive quality: step down if frames run long ---------- */
       var perfEma = 16, perfCheckAt = 0, perfStep = 0;
       var PIXEL_STEPS = [2, 1.5, 1.25, 1];
@@ -5486,9 +5855,9 @@
           }
         }
 
-        // day cycle
+        // day cycle (slow enough that a session mostly stays in daylight)
         if (dayMode === 'auto') {
-          dayPhase = (dayPhase + dt / 280) % 1;
+          dayPhase = (dayPhase + dt / 400) % 1;
         } else {
           var target = DAY_TARGETS[dayMode];
           var delta = ((target - dayPhase) % 1 + 1.5) % 1 - 0.5;
@@ -5608,6 +5977,14 @@
             : 1;
           slot.light.intensity = slot.base * k * flicker;
         });
+
+        updateChickens(now, dt);
+
+        // the golden log glitters while it waits on the stump
+        if (currentGolden && pieces.length && now >= goldenSparkleAt) {
+          goldenSparkleAt = now + 850;
+          spawnSparkles(0, 0, STUMP_TOP + logH);
+        }
 
         // campfire crackle when close, crickets at night
         if (audioCtx && !muted) {
@@ -5908,6 +6285,14 @@
           piece.collecting = true;
           gain[classifyPiece(piece)]++;
         });
+        // species trait bonus, then the golden log doubles everything
+        var spBonus = currentSpecies.bonus || {};
+        Object.keys(spBonus).forEach(function (k) { gain[k] += spBonus[k]; });
+        var wasGolden = currentGolden;
+        if (wasGolden) {
+          gain.large *= 2; gain.medium *= 2; gain.thin *= 2;
+          goldenLogs++;
+        }
         // combo multiplier pays out in bonus blocks on completion
         var comboBonus = Math.max(0, comboMultiplier() - 1);
         if (comboBonus > 0) {
@@ -5931,6 +6316,11 @@
         void pileBadgeEl.offsetWidth;
         pileBadgeEl.classList.add('pop');
         pileSound(0.12);
+        if (wasGolden) {
+          goldenSound();
+          spawnSparkles(0, 0, STUMP_TOP + logH + 0.4);
+          spawnFloater(0, STUMP_TOP + logH + 0.6, 0, '金色圆木 · 材料翻倍！', 'big');
+        }
         // next log NOW, while the old pieces are still in the air
         spawnLog(false);
         if (currentZone === 'chop') startViewAnim(azimuth, DEFAULT_ELEVATION, 750, false);
@@ -5941,8 +6331,9 @@
         var affordable = RECIPES.filter(canAfford);
         var tail = affordable.length
           ? ' · 能建' + affordable[0].name + '啦，点积木建造'
-          : ' · 新木头：' + currentSpecies.name;
-        showToast('劈碎啦！' + gainText + tail, 3400);
+          : ' · 新木头：' + (currentGolden ? '金色' : '') + currentSpecies.name +
+            '（' + currentSpecies.trait + '）';
+        showToast((wasGolden ? '金色圆木劈碎啦！' : '劈碎啦！') + gainText + tail, 3400);
         setTimeout(checkLandExpansion, 1600);
       }
       // Background gathering: once a finished batch has landed and
@@ -6211,15 +6602,40 @@
         autoRotateSuppressed = false;
         pendingRotateAt = 0;
         newLogBtn.classList.remove('pulse');
-        // random species each log, never the same twice in a row
+        // weighted species each log, never the same twice in a row;
+        // the dense old woods are rarer and pay out more
         var nextSpecies = currentSpecies;
-        while (nextSpecies === currentSpecies) nextSpecies = pick(SPECIES);
+        while (nextSpecies === currentSpecies) {
+          var totalW = 0;
+          SPECIES.forEach(function (sp) { totalW += sp.weight || 1; });
+          var roll = Math.random() * totalW;
+          for (var si = 0; si < SPECIES.length; si++) {
+            roll -= SPECIES[si].weight || 1;
+            if (roll <= 0) { nextSpecies = SPECIES[si]; break; }
+          }
+        }
         currentSpecies = nextSpecies;
+        // rare golden log (never the very first one a player meets)
+        currentGolden = (completedLogs > 0 || totalChops > 8) &&
+          Math.random() < 0.045;
         ensureSpeciesMats(currentSpecies);
         if (chipMats) {
-          chipMats.forEach(function (m, i) { m.color.set(currentSpecies.chips[i]); });
+          var chipCols = currentGolden
+            ? [0xffd76b, 0xf2c14e, 0xd99a1e] : currentSpecies.chips;
+          chipMats.forEach(function (m, i) { m.color.set(chipCols[i]); });
         }
-        if (withSound) showToast('新木头：' + currentSpecies.name, 2200);
+        var fragLabelEl = document.getElementById('fragLabel');
+        if (fragLabelEl) {
+          fragLabelEl.textContent =
+            (currentGolden ? '金色' : '') + currentSpecies.name + ' · 碎度';
+        }
+        if (currentGolden) {
+          showToast('金色圆木！劈碎它材料翻倍', 3000);
+          goldenSound();
+        } else if (withSound) {
+          showToast('新木头：' + currentSpecies.name +
+            '（' + currentSpecies.trait + '）', 2200);
+        }
         logR = rnd(0.92, 1.06);
         logH = rnd(1.3, 1.5);
         topScale = rnd(0.955, 0.985);
@@ -6315,6 +6731,10 @@
         }
         var cut = point.x * n.x + point.z * n.z;
         cut = Math.max(minD + MIN_THICK, Math.min(maxD - MIN_THICK, cut));
+        // dead-centre crit: the tap lands within the middle slice of
+        // a piece wide enough for aim to mean something
+        var crit = width >= 0.55 &&
+          Math.abs(cut - (minD + maxD) / 2) <= width * 0.09;
         // blade lands on the cut line at the tap, kept inside the top face
         var tapT = point.x * tang.x + point.z * tang.z;
         var tPad = Math.min(0.18, (maxT - minT) * 0.22);
@@ -6337,6 +6757,7 @@
         pivot.z += tang.z * 1.99;
         return {
           piece: piece, n: n, cut: cut, width: width, impact: impact,
+          crit: crit,
           basisQuat: new THREE.Quaternion().setFromRotationMatrix(basis),
           pivot: pivot,
           dip: new THREE.Vector3(-tang.x * 0.04, -0.08, -tang.z * 0.04),
@@ -6406,19 +6827,35 @@
         });
 
         // chips fly from the fresh cut face, right where the edge landed;
-        // a hot combo (and a fancier axe) throws a bigger burst
+        // a hot combo, a fancier axe and a dead-centre crit all throw
+        // a bigger burst; soft species shed more, dense ones less
         var skinFx = currentAxeSkin().fx;
         spawnChips({ x: plan.impact.x, z: plan.impact.z }, n,
-          Math.round((28 + width * 24) * (1 + Math.min(comboCount, 30) * 0.02) * skinFx));
+          Math.round((28 + width * 24) *
+            (1 + Math.min(comboCount, 30) * 0.02) * skinFx *
+            (currentSpecies.chipMul || 1) * (plan.crit ? 1.6 : 1)));
         spawnImpactFX(plan, width);
-        crackSound(Math.min(1.15, 0.55 + width * 0.42), width,
-          currentAxeSkin().pitch *
-            Math.pow(2, Math.min(comboCount, 24) / 24 * 0.42));
-        onChopLanded(width);
+        crackSound(Math.min(1.25, (0.55 + width * 0.42) * (plan.crit ? 1.18 : 1)), width,
+          currentAxeSkin().pitch * (currentSpecies.pitch || 1) *
+            Math.pow(2, Math.min(comboCount, 24) / 24 * 0.42) *
+            (plan.crit ? 0.92 : 1));
+        if (plan.crit) {
+          critCount++;
+          critSound();
+          spawnSparkles(plan.impact.x, plan.impact.z, STUMP_TOP + logH);
+          spawnFloater(plan.impact.x, STUMP_TOP + logH + 0.35, plan.impact.z,
+            challenge.active ? '正中！+2' : '正中！', 'crit');
+          if (critCount === 1) {
+            showToast('正中劈开！连击算双倍，劈得越准越爽', 3000);
+          }
+        }
+        onChopLanded(plan.crit);
         camShakeStart = performance.now();
-        camShakeAmp = Math.min(0.045, 0.016 + width * 0.017);
+        camShakeAmp = Math.min(0.055,
+          (0.016 + width * 0.017) * (plan.crit ? 1.45 : 1));
         if (!reducedMotion && navigator.vibrate) {
-          navigator.vibrate(Math.min(22, Math.round(8 + width * 8)));
+          navigator.vibrate(plan.crit ? [14, 30, 18]
+            : Math.min(22, Math.round(8 + width * 8)));
         }
 
         if (!hasChopped) {
@@ -6445,11 +6882,15 @@
         axeRoot.quaternion.copy(plan.basisQuat);
         axeRoot.visible = true;
       }
+      var axeDownDur = 185;
       function startDownswing(now) {
         axePhase = 'down';
         axePhaseStart = now;
         setAxeOpacity(1);
-        axeWhooshSound(axePlan ? axePlan.width : 1.2);
+        // a hot combo swings faster: the axe keeps up with the player
+        axeDownDur = reducedMotion ? 160
+          : 185 - Math.min(comboCount, 24) * 1.6;
+        axeWhooshSound(axePlan ? axePlan.width : 1.2, axeDownDur);
       }
       // Pull the next queued tap and aim the axe at it; false if none valid.
       function nextQueuedPlan() {
@@ -6486,7 +6927,7 @@
           axeSwing.rotation.x = AXE_RAISED + 0.55 * (1 - ie);
           setAxeOpacity(Math.min(1, Math.max(0, t) * 1.7));
         } else if (axePhase === 'down') {
-          t = (now - axePhaseStart) / (reducedMotion ? 160 : 185);
+          t = (now - axePhaseStart) / axeDownDur;
           if (t >= 1) {
             axeSwing.rotation.x = -0.025;   // edge bites in
             axeGhosts.forEach(function (g) { g.wrap.visible = false; });
@@ -6509,11 +6950,15 @@
             });
           }
         } else if (axePhase === 'hold') {
-          t = (now - axePhaseStart) / 90; // hitstop dwell in the wood
+          // hitstop dwell in the wood, shorter as the combo heats up
+          t = (now - axePhaseStart) /
+            (reducedMotion ? 90 : 90 - Math.min(comboCount, 20) * 1.2);
           axeSwing.rotation.x = -0.025 + 0.017 * Math.min(1, Math.max(0, t));
           if (t >= 1) beginLift(now);
         } else if (axePhase === 'up') {
-          var dur = axeNextPlan ? 125 : 220;
+          var dur = axeNextPlan
+            ? (reducedMotion ? 125 : 125 - Math.min(comboCount, 20))
+            : 220;
           t = (now - axePhaseStart) / dur;
           if (t >= 1) {
             if (axeNextPlan) {
